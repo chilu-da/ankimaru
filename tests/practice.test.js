@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fresh,reducer as r} from '../src/practice.js';
+const prepared=()=>r(fresh('あ。い。う。'),{type:'prepare',sentences:['あ。','い。','う。']});
+test('段階ごとに1文進み、全3文を終えたときだけ完了',()=>{let s=prepared();for(let i=0;i<3;i++){assert.equal(s.stage,i);s=r(s,{type:'check',attempt:i+1});s=r(s,{type:'passed',attempt:i+1})}assert.equal(s.view,'done');assert.equal(s.percent,100)});
+test('ミス・無音は当該範囲の先頭に、古い通知は無効',()=>{for(const reason of ['mismatch','silence']){let s=r(prepared(),{type:'check',attempt:2});s=r(s,{type:'progress',attempt:2,percent:41});s=r(s,{type:'fail',reason,attempt:2});assert.equal(s.percent,0);assert.equal(s.active,'failed');assert.equal(r(s,{type:'passed',attempt:2}),s);s=r(s,{type:'check',attempt:3});assert.equal(r(s,{type:'passed',attempt:2}),s);assert.equal(s.stage,0)}});
+test('サービス異常は誤答と区別される',()=>{let s=r(prepared(),{type:'check',attempt:4});s=r(s,{type:'problem',attempt:4,message:'接続できませんでした。'});assert.equal(s.active,'error');assert.equal(s.message,'接続できませんでした。')});

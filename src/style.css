@@ -1,0 +1,29 @@
+@import "tailwindcss" source(none);
+@source "./app.jsx";
+@source "./components/ui";
+@font-face{font-family:"Ankimaru JP";src:local("Kosugi"),local("Noto Sans JP Regular"),local("Noto Sans CJK JP Regular"),url("/ui-jp.woff") format("woff");font-style:normal;font-weight:400 600;font-display:swap}
+@theme inline {
+ --color-primary:#66A2DE;--color-primary-foreground:#1F2021;--color-background:var(--bg);--color-foreground:var(--fg);--color-input:var(--line);--color-ring:var(--focus);--color-accent:var(--wash);--color-accent-foreground:var(--fg);--color-secondary:var(--wash);--color-secondary-foreground:var(--fg);
+}
+:root{color-scheme:light dark;--bg:#fff;--fg:#1F2021;--sub:#535455;--line:#A3A4A4;--rule:#E5E5E6;--wash:#F2F2F2;--focus:#326498;--error:#973F3F;--progress:#326498;font-family:"Ankimaru JP","Kosugi","Noto Sans JP","Noto Sans CJK JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;color:var(--fg);background:var(--bg);font-weight:400;-webkit-font-smoothing:antialiased}
+@media(prefers-color-scheme:dark){:root{--bg:#1F2021;--fg:#FAFAFA;--sub:#D4D5D5;--line:#737475;--rule:#3B3C3D;--wash:#2C2D2E;--focus:#66A2DE;--error:#F2A4A4;--progress:#66A2DE}}
+*{box-sizing:border-box} body{margin:0;min-width:220px}p,h1{margin:0}
+.frame{max-width:980px;padding:0 clamp(16px,6vw,64px) max(64px,env(safe-area-inset-bottom));margin:0 auto}
+.mast{display:flex;align-items:center;justify-content:space-between;column-gap:12px;min-height:84px;border-bottom:1px solid var(--rule)}
+.brand{display:inline-flex;gap:9px;align-items:center;font-size:18px;font-weight:550;white-space:nowrap;letter-spacing:.035em}.brand img{flex:none}
+main{width:min(100%,660px);margin:clamp(40px,8.4vh,86px) auto 0}
+h1{font-size:clamp(29px,5vw,42px);line-height:1.3;letter-spacing:-.045em;font-weight:560;overflow-wrap:anywhere}h1:focus{outline:none}
+.heading-line,.meter-title,.fieldinfo,.actions{display:flex;align-items:center;gap:12px;justify-content:space-between}.counter,.fieldinfo,.meter-title,.note,.privacy{color:var(--sub)}.counter,.fieldinfo,.meter-title strong{font-variant-numeric:tabular-nums}.counter{font-size:.88rem;white-space:nowrap}
+textarea{display:block;min-height:clamp(220px,32vh,360px);width:100%;border-radius:8px;border:1px solid var(--line);margin:28px 0 8px;background:var(--bg);color:var(--fg);padding:18px;resize:vertical;line-height:1.8;font-size:1rem}textarea::placeholder{color:var(--sub)}
+.fieldinfo{font-size:.8rem;line-height:1.65;align-items:baseline}.fieldinfo span:last-child{white-space:nowrap}
+.actions{justify-content:flex-start;flex-wrap:wrap;margin-top:24px;gap:8px}.frame button[data-slot]{min-height:44px;white-space:normal;height:auto;padding:10px 16px;cursor:pointer;line-height:1.5;font-weight:500}.frame button[data-slot]:disabled{cursor:default}.frame button.topbtn{padding-inline:7px;color:var(--sub)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.passage{line-height:1.8;font-size:clamp(24px,4.2vw,34px);letter-spacing:.01em;overflow-wrap:anywhere;white-space:pre-wrap;margin:36px 0 32px}
+.explain,.note,.privacy,.error,.status{line-height:1.8;font-size:.96rem;overflow-wrap:anywhere}.note,.privacy,.error{font-size:.83rem}.note{margin-top:8px}.privacy{margin-top:24px;max-width:40em}.error{margin-top:12px;color:var(--error)}
+.meter{margin:34px 0 28px}.meter-title{align-items:baseline;font-size:.92rem}.meter-title strong{color:var(--fg);font-weight:510;font-size:clamp(31px,6vw,52px);letter-spacing:-.05em;line-height:1.1}.meter-title small{font-size:48%;margin-left:.1em}
+progress{appearance:none;-webkit-appearance:none;width:100%;height:9px;display:block;margin-top:14px;overflow:hidden;border:none;border-radius:4px;background:var(--rule);accent-color:var(--progress)}progress::-webkit-progress-bar{background:var(--rule);border-radius:4px}progress::-webkit-progress-value{background:var(--progress);border-radius:4px}progress::-moz-progress-bar{background:var(--progress);border-radius:4px}
+.status{margin:20px 0}.failure{color:var(--error)}.finish-mark{margin-bottom:18px;color:var(--focus)}
+@media(max-width:480px){.mast{min-height:66px}main{margin-top:34px}.frame{padding-right:max(20px,env(safe-area-inset-right));padding-left:max(20px,env(safe-area-inset-left))}.fieldinfo{align-items:flex-start;gap:8px}.heading-line{gap:8px}.actions{gap:6px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.draft-note{font-size:.8rem;line-height:1.65;color:var(--sub);margin-top:3px}
