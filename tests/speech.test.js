@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeSpeech, splitSentences, startRecognition, supported, SILENCE_MS} from '../src/speech.js';
 
+const settle = () => new Promise(resolve => setImmediate(resolve));
 function make() {
   let t=0, seq=0; const queue = new Map(), instances=[], events=[], handlers=new Map();
   class Rec {
@@ -108,17 +109,71 @@ test('report no-result if pronunciation never arrives; do not block indefinitely
 });
 test('meter detects gap even if speechend was not sent; closes capture stream',async()=>{
  const h=make();let loud=true,stopCount=0,closed=0;
- h.env.navigator={mediaDevices:{getUserMedia:async()=>({active:true,getTracks:()=>[{stop:()=>stopCount++}],getAudioTracks:()=>[]})}};
+ h.env.navigator={permissions:{query:async()=>({state:'granted'})},mediaDevices:{getUserMedia:async()=>({active:true,getTracks:()=>[{stop:()=>stopCount++}],getAudioTracks:()=>[]})}};
  h.env.AudioContext=class{state='running';createMediaStreamSource(){return {connect(){},disconnect(){}};}
    createAnalyser(){return {fftSize:1024,getByteTimeDomainData(a){a.fill(loud?148:128);},disconnect(){}};}
    close(){closed++;return Promise.resolve();}};
- h.start();h.run().onstart(); await Promise.resolve();h.tick(200);h.results(h.row('春です'));loud=false;
+ h.start();h.run().onstart(); await settle();h.tick(200);h.results(h.row('春です'));loud=false;
  h.tick(3200);assert.equal(h.run().stopCount,1);h.run().onend();
  assert.equal(h.events.at(-1),'silence');assert.equal(stopCount,1);assert.equal(closed,1);assert.equal(h.queue.size,0);
 });
 test('stop tracks granted after user leaves before permission prompt resolves',async()=>{
  const h=make();let unlock,stopCount=0;
- h.env.AudioContext=class{};h.env.navigator={mediaDevices:{getUserMedia:()=>new Promise(r=>unlock=r)}};
- const stop=h.start();h.run().onstart();stop();
+ h.env.AudioContext=class{};h.env.navigator={permissions:{query:async()=>({state:'granted'})},mediaDevices:{getUserMedia:()=>new Promise(r=>unlock=r)}};
+ const stop=h.start();h.run().onstart();await settle();stop();
  unlock({getTracks:()=>[{stop:()=>stopCount++}]});await Promise.resolve(); assert.equal(stopCount,1);
+});
+
+
+test('permission diagnosis distinguishes positive denial, service refusal, and an unknown mic state',async()=>{
+ for(const [state,expected,unexpected] of [
+   ['denied',/アクセスがブロック/,/許可されています/],
+   ['granted',/マイクは許可されています/,/ブロック/],
+   ['prompt',/開始できませんでした/,/ブロック|マイクは許可されています/],
+   ['reject',/開始できませんでした/,/ブロック|マイクは許可されています/],
+   ['unsupported',/開始できませんでした/,/ブロック|マイクは許可されています/]
+ ]) {
+  const h=make();h.env.navigator={userAgent:'iPhone',permissions:state==='unsupported'?undefined:{
+   query:async({name})=>{assert.equal(name,'microphone');if(state==='reject')throw Error();return {state};}
+  }};
+  h.start();h.run().onerror({error:'not-allowed'});await settle();
+  assert.match(h.events.at(-1).error,expected);assert.doesNotMatch(h.events.at(-1).error,unexpected);
+  assert.deepEqual(h.events.map(e=>typeof e),['object']);assert.equal(h.run().abortCount,1);assert.equal(h.queue.size,0);
+  h.start();h.run().onerror({error:'service-not-allowed'});assert.match(h.events.at(-1).error,/音声認識サービス/);
+  assert.doesNotMatch(h.events.at(-1).error,/ブロック/);
+ }
+});
+test('initial permission dialog can stay open; iOS uses one recorder and still times pauses',async()=>{
+ for(const device of [{userAgent:'Mozilla iPhone'},{userAgent:'Macintosh',platform:'MacIntel', maxTouchPoints:5}]) {
+  const h=make();let captures=0;
+  h.env.navigator={...device,permissions:{query:async()=>({state:'granted'})},mediaDevices:{getUserMedia:()=>{captures++;}}};
+  h.env.AudioContext=class{};
+  h.start();assert.equal(h.run().startCount,1);
+  h.tick(45000);assert.deepEqual(h.events,[]);h.run().onstart();await settle();assert.equal(captures,0);
+  h.run().onspeechstart();h.results(h.row('春です'));h.run().onspeechend();h.tick(3200);h.run().onend();
+  assert.deepEqual(h.events,['ready',50,0,'silence']);
+ }
+});
+test('optional meter never requests permission on desktop when permission is unknown or prompt',async()=>{
+ for(const state of ['prompt','denied',undefined]) {
+  const h=make();let captures=0;h.env.AudioContext=class{};
+  h.env.navigator={permissions:state?{query:async()=>({state})}:undefined,mediaDevices:{getUserMedia:()=>{captures++;}}};
+  h.start();h.run().onstart();await settle();assert.equal(captures,0);h.results(h.row('春です次です'));assert.equal(h.events.at(-1),'complete');
+ }
+});
+test('slow or stale permission queries cannot overwrite a newer completed attempt',async()=>{
+ for(const cancelled of [true,false]) {
+  const h=make();let resolve;h.env.navigator={permissions:{query:()=>new Promise(r=>resolve=r)}};
+  const stop=h.start();h.run().onerror({error:'not-allowed'});
+  if(cancelled)stop();
+  h.tick(1000);
+  if(!cancelled)assert.match(h.events.at(-1).error,/開始できませんでした/);
+  const previous=h.events.length;h.start();h.run().onstart();h.results(h.row('春です次です'));resolve({state:'denied'});await settle();
+  assert.deepEqual(h.events.slice(previous),['ready',100,'complete']);
+ }
+});
+test('sync NotAllowedError after a granted mic is a speech error, not a denied microphone',async()=>{
+ const h=make();h.env.navigator={permissions:{query:async()=>({state:'granted'})}};
+ h.env.SpeechRecognition.prototype.start=function(){throw Object.assign(new Error(),{name:'NotAllowedError'});};
+ h.start();await settle();assert.match(h.events.at(-1).error,/マイクは許可されています/);
 });

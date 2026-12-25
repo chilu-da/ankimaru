@@ -21,15 +21,20 @@ function App(){
  useEffect(()=>{const hidden=()=>{if(document.hidden)quietStop()};document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',quietStop);return()=>{document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',quietStop)}},[]);
  function edit(){stop();send({type:'edit'})}
  function review(){stop();send({type:'review'})}
+ function beginStudy(){
+  // Activate the existing miss sound on the earlier study gesture, never
+  // play/pause a media element while asking WebKit to start recognition.
+  if(!audio.current){
+   const bell=new Audio('/sounds/error.wav');audio.current=bell;bell.preload='auto';bell.muted=true;
+   try{bell.play()?.then(()=>{if(bell.muted){bell.pause();bell.currentTime=0;bell.muted=false}}).catch(()=>{bell.muted=false})}catch{bell.muted=false}
+  }
+  send({type:'prepare',sentences:parts});
+ }
  function practice(){
   stop();const attempt=token.current;
   const started=(type,x={})=>{if(token.current===attempt)send({type,attempt,...x})};
   const finish=(fn)=>{if(token.current!==attempt)return;fn();stop()};
-  if(!audio.current){audio.current=new Audio('/sounds/error.wav');audio.current.preload='auto'}
-  // iOS allows subsequent playback of a media element that was activated by a gesture.
-  // Play silently and pause on activation; use the existing CC0 effect on a real miss.
-  const bell=audio.current;bell.muted=true;let priming;
-  try{priming=bell.play();if(priming?.then)priming.then(()=>{if(bell.muted){bell.pause();bell.currentTime=0;bell.muted=false}}).catch(()=>{bell.muted=false})}catch{bell.muted=false}
+  const bell=audio.current;
   send({type:'check',attempt});
   if(!supported()){started('problem',{message:'このブラウザーでは音声認識を使えません。音声認識に対応したブラウザーで開いてください。'});return}
   try{
@@ -48,7 +53,7 @@ function App(){
    <div className="fieldinfo"><span id="split-hint">句点または改行で一文に区切ります。</span><span>{parts.length}文</span></div>
    {!cacheError&&<p className="draft-note">原稿はこの端末に保存されます。</p>}
    {cacheError&&<p role="status" className="error">この端末に原稿を保存できません。画面を閉じる前に原稿を控えてください。</p>}
-   <div className="actions"><Button onClick={()=>send({type:'prepare',sentences:parts})} disabled={!parts.length}>覚え始める<ArrowRight aria-hidden/></Button></div>
+   <div className="actions"><Button onClick={beginStudy} disabled={!parts.length}>覚え始める<ArrowRight aria-hidden/></Button></div>
   </>}
   {s.view==='learn'&&<>
    <div className="heading-line">{heading('覚える')}<span className="counter">{s.stage+1} / {s.sentences.length} 文</span></div>
@@ -62,7 +67,7 @@ function App(){
    <div className="heading-line">{heading('確かめる')}<span className="counter">{s.stage===0?'1文目':`1〜${s.stage+1}文目`}</span></div>
    <div className="meter"><div className="meter-title"><span id="meterlabel">今回の範囲の達成率</span><strong>{s.percent}<small>%</small></strong></div>
    <progress aria-labelledby="meterlabel" value={s.percent} max="100">{s.percent}%</progress></div>
-   <p className={'status '+(s.active==='failed'?'failure':'')} role="status" aria-live="polite">{s.message||(s.active==='starting'?'マイクを準備中です。':'聞き取り中です。最初の一文から読んでください。')}</p>
+   <p className={'status '+(s.active==='failed'?'failure':'')} role="status" aria-live="polite">{s.message||(s.active==='starting'?'音声認識を開始しています。':'聞き取り中です。最初の一文から読んでください。')}</p>
    {active?<Button variant="outline" onClick={quietStop}>中断する</Button>:<div className="actions"><Button onClick={practice}><ArrowsClockwise aria-hidden/>最初から読み直す</Button></div>}
   </>}
   {s.view==='done'&&<>
