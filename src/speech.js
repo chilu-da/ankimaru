@@ -43,8 +43,7 @@ export function supported(scope = globalThis) {
 }
 
 const messages = {
-  'not-allowed':'マイクが許可されていません。ブラウザーの設定で、このサイトにマイクの使用を許可してください。',
-  'service-not-allowed':'このブラウザーでは音声認識の使用が許可されていません。',
+  'service-not-allowed':'このブラウザーの音声認識サービスを利用できません。',
   'audio-capture':'マイクを使用できません。接続先とマイクの設定を確認してください。',
   network:'音声認識サービスに接続できませんでした。接続を確認して、もう一度お試しください。',
   'language-not-supported':'このブラウザーの音声認識は日本語に対応していません。',
@@ -54,6 +53,27 @@ const messages = {
   unsupported:'このブラウザーでは音声認識を使えません。対応するブラウザーで開いてください。',
   hidden:'画面が非表示になったため、マイクを停止しました。',
 };
+
+function appleMobile(env) {
+  const n = env.navigator;
+  return /iPhone|iPad|iPod/.test(n?.userAgent || '') ||
+    (n?.platform === 'MacIntel' && n?.maxTouchPoints > 1);
+}
+
+// A speech recognition error is not a microphone permission result. Querying the
+// Permissions API never prompts for capture. Some browsers do not support this name.
+async function micPermission(env) {
+  try { return (await env.navigator?.permissions?.query({name:'microphone'}))?.state || 'unknown'; }
+  catch { return 'unknown'; }
+}
+function accessMessage(code, state, env) {
+  if (code === 'not-allowed' && state === 'denied')
+    return 'マイクへのアクセスがブロックされています。ブラウザーのこのサイトの設定で許可してください。';
+  const help = appleMobile(env) ? 'Safariで開き、iPhone・iPadの設定でSiriまたは音声入力が使えるか確認してください。' : 'ブラウザーの音声認識の設定を確認してください。';
+  if (code === 'service-not-allowed') return messages[code] + help;
+  if (state === 'granted') return 'マイクは許可されていますが、音声認識を開始できませんでした。' + help;
+  return '音声認識を開始できませんでした。' + (appleMobile(env) ? 'このサイトのマイク設定を確認してください。許可済みの場合は、' + help : 'このサイトのマイク設定とブラウザーの音声認識の設定を確認してください。');
+}
 
 // Keep all viable positions (not just the longest hypothesis) across alternatives.
 // Results must include every word in order: no edit distance or skipped prefixes.
@@ -80,6 +100,7 @@ export function startRecognition({
   const later = (cb, delay) => env.setTimeout(cb, delay);
   const cancel = handle => { if (handle != null) env.clearTimeout(handle); };
 
+  let cancelled = false, diagnoseTimer;
   let alive = true, current = null, gap = null, flushing = false, meterTimer, startTimer,
     flushTimer, idleTimer, restartTimer, sampleTimer, stream, context, source, analyser, heardSpeech = false,
     ready = false, audioMeterLive = false, meterRequested = false, positions = new Set([0]), reported = 0;
@@ -107,6 +128,21 @@ export function startRecognition({
     try { context?.close()?.catch?.(() => {}); } catch {}
   }
   function error(message) { if (alive) { dispose(); onError(message); } }
+  function accessError(code) {
+    if (!alive) return;
+    // Stop capture now. Only the explanation is asynchronous; onend and late
+    // permission replies must not overwrite the result of a later attempt.
+    dispose();
+    if (code === 'service-not-allowed') { onError(accessMessage(code, 'unknown', env)); return; }
+    let done = false;
+    const report = state => {
+      if (done || cancelled) return;
+      done = true; cancel(diagnoseTimer); onError(accessMessage(code, state, env));
+    };
+    if (!env.navigator?.permissions?.query) { report('unknown'); return; }
+    diagnoseTimer = later(() => report('unknown'), 600);
+    micPermission(env).then(report);
+  }
   function fail(type) { if (alive) { dispose(); onProgress(0); onFail(type); } }
   function finish() { if (alive) { dispose(); onProgress(100); onComplete(); } }
   function voiced() {
@@ -145,7 +181,10 @@ export function startRecognition({
     meterRequested = true;
     const Ctx = env.AudioContext || env.webkitAudioContext;
     const media = env.navigator?.mediaDevices;
-    if (!Ctx || !media?.getUserMedia || !alive) return;
+    // iOS may interrupt native recognition when a second microphone client
+    // opens. Speech-boundary events already drive the same silence clock.
+    if (!Ctx || !media?.getUserMedia || !alive || appleMobile(env)) return;
+    if (await micPermission(env) !== 'granted' || !alive) return;
     let acquired;
     try {
       acquired = await media.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}, video:false});
@@ -218,6 +257,7 @@ export function startRecognition({
     rec.onnomatch = () => { if (active()) error(messages.noResult); };
     rec.onerror = event => {
       if (!active()) return;
+      if (['not-allowed','service-not-allowed'].includes(event.error)) { accessError(event.error); return; }
       if (event.error === 'no-speech' && flushing) { concludeCut(); return; }
       error(messages[event.error] || messages.interrupted);
     };
@@ -259,8 +299,15 @@ export function startRecognition({
       // Resume capture with a new recognizer, retaining verified prefix and silence clock.
       restartTimer = later(listen, 0);
     };
-    try { startTimer = later(() => error(messages.interrupted), 20000); rec.start(); }
-    catch { error(messages.interrupted); }
+    try {
+      // Initial OS/site consent can take as long as the user needs. Cancel is
+      // always available. Only a silently hung in-session restart has a timeout.
+      if (ready) startTimer = later(() => error(messages.interrupted), 20000);
+      rec.start();
+    } catch (e) {
+      if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') accessError('not-allowed');
+      else error(messages.interrupted);
+    }
   }
   if (!wanted || !supported(env)) {
     queueMicrotask(() => error(!wanted ? '読み上げる文章を入力してください。' : messages.unsupported));
@@ -268,5 +315,5 @@ export function startRecognition({
     doc?.addEventListener?.('visibilitychange', changedVisibility);
     listen();
   }
-  return dispose;
+  return () => { cancelled = true; cancel(diagnoseTimer); dispose(); };
 }
