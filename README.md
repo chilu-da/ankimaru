@@ -1,7 +1,9 @@
-# 暗記丸
+# ReRecite (リリサイト)
 
 (特にプレゼンとかスピーチとか)一文ずつ暗記をしていくアプリ。最後まで行く頃には覚えているはず
-Link: https://ankimaru.chilu.workers.dev/
+Link: https://rerecite.chilu.dev/
+
+旧URL（https://ankimaru.chilu.dev/ と https://ankimaru.chilu.workers.dev/）は既存の原稿保存領域を保持するために引き続き利用できます。ブラウザーの原稿はURLごとに保存されるので、新URLへ移る場合は旧URLの原稿をコピーして貼り付けてください。
 
 1. 原稿を入力し、「覚え始める」を押します。句点・改行などで文を区切ります。
 2. 画面の一文を覚え、「声で確かめる」を押します。初回はブラウザーが求めるマイクと音声認識の使用を許可します。

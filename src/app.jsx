@@ -6,6 +6,7 @@ import {fresh,reducer} from './practice';
 import {supported,splitSentences,startRecognition} from './speech';
 import {normalizeDocument} from './text.js';
 
+// Keep the original storage key for existing drafts at the legacy domains.
 const storeKey='ankimaru.draft.v1';
 function readDraft(){try{return localStorage.getItem(storeKey)||''}catch{return ''}}
 function App(){
@@ -45,7 +46,7 @@ function App(){
  const heading=(v)=><h1 tabIndex={-1} ref={title}>{v}</h1>;
  const active=s.active==='listening'||s.active==='starting';
  return <div className="frame">
-  <header className="mast"><span className="brand"><img src="/icon.svg" alt="" width="27" height="27"/>暗記丸</span>{s.view!=='edit'&&<Button variant="ghost" className="topbtn" onClick={s.view==='check'?review:edit}><CaretLeft aria-hidden/>{s.view==='check'?'一文を見直す':'原稿に戻る'}</Button>}</header>
+  {s.view!=='edit'&&<header className="mast"><Button variant="ghost" className="topbtn" onClick={s.view==='check'?review:edit}><CaretLeft aria-hidden/>{s.view==='check'?'一文を見直す':'原稿に戻る'}</Button></header>}
   <main>
   {s.view==='edit'&&<>
    {heading('原稿')}<label className="sr-only" htmlFor="script">覚える原稿</label>
